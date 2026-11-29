@@ -1,45 +1,64 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-  
-<meta charset="UTF-8">
-  
-<title>Araba Oyunu</title>
-  
-<style>
-    
-body { background: #222; margin: 0; display: flex; justify-content: center; }
-    
-canvas { background: #555; margin-top: 20px; }
-  
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Araba Oyunu</title>
+  <style>
+    body { background: #222; margin: 0; display: flex; justify-content: center; }
+    canvas { background: #555; margin-top: 20px; }
+  </style>
 </head>
 <body>
-  
-<canvas id="oyun" width="300" height="500"></canvas>
-  
-<script>
-    
-const ekran = document.getElementById("oyun");
-    
-const kalem = ekran.getContext("2d");
-    
-// Yolun ortasindaki beyaz cizgiler
-    
-kalem.fillStyle = "white";
-    
-for (let y = 0; y < 500; y += 60) {
-      
-kalem.fillRect(145, y, 10, 30);
-    
-}
-    
-// Bizim araba (kirmizi kutu)
-    
-kalem.fillStyle = "red";
-    
-kalem.fillRect(130, 400, 40, 70);
-  
-</script>
+  <canvas id="oyun" width="300" height="500"></canvas>
+  <script>
+    const ekran = document.getElementById("oyun");
+    const kalem = ekran.getContext("2d");
+
+    let arabaX = 130;      // arabanin yatay konumu
+    let cizgiKayma = 0;    // yol cizgilerinin kaymasi (hiz hissi)
+    let solBasili = false;
+    let sagBasili = false;
+
+    // Klavye: sol ve sag ok tuslari
+    document.addEventListener("keydown", e => {
+      if (e.key === "ArrowLeft") solBasili = true;
+      if (e.key === "ArrowRight") sagBasili = true;
+    });
+    document.addEventListener("keyup", e => {
+      if (e.key === "ArrowLeft") solBasili = false;
+      if (e.key === "ArrowRight") sagBasili = false;
+    });
+
+    // Telefon: ekranin soluna ya da sagina dokun
+    ekran.addEventListener("touchstart", e => {
+      const x = e.touches[0].clientX - ekran.getBoundingClientRect().left;
+      if (x < 150) solBasili = true; else sagBasili = true;
+    });
+    ekran.addEventListener("touchend", () => { solBasili = false; sagBasili = false; });
+
+    function ciz() {
+      // Hareket
+      if (solBasili && arabaX > 0) arabaX -= 5;
+      if (sagBasili && arabaX < 260) arabaX += 5;
+      cizgiKayma = (cizgiKayma + 6) % 60;
+
+      // Ekrani temizle
+      kalem.clearRect(0, 0, 300, 500);
+
+      // Kayan yol cizgileri
+      kalem.fillStyle = "white";
+      for (let y = -60; y < 500; y += 60) {
+        kalem.fillRect(145, y + cizgiKayma, 10, 30);
+      }
+
+      // Bizim araba
+      kalem.fillStyle = "red";
+      kalem.fillRect(arabaX, 400, 40, 70);
+
+      requestAnimationFrame(ciz); // bir sonraki kareyi ciz
+    }
+    ciz();
+  </script>
 </body>
 </html>
