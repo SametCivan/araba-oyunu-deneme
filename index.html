@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  
+<meta charset="UTF-8">
+  
+<title>Araba Oyunu</title>
+  
+<style>
+    
+body { background: #222; margin: 0; display: flex; justify-content: center; }
+    
+canvas { background: #555; margin-top: 20px; }
+  
+</style>
+</head>
+<body>
+  
+<canvas id="oyun" width="300" height="500"></canvas>
+  
+<script>
+    
+const ekran = document.getElementById("oyun");
+    
+const kalem = ekran.getContext("2d");
+    
+// Yolun ortasindaki beyaz cizgiler
+    
+kalem.fillStyle = "white";
+    
+for (let y = 0; y < 500; y += 60) {
+      
+kalem.fillRect(145, y, 10, 30);
+    
+}
+    
+// Bizim araba (kirmizi kutu)
+    
+kalem.fillStyle = "red";
+    
+kalem.fillRect(130, 400, 40, 70);
+  
+</script>
+</body>
+</html>
