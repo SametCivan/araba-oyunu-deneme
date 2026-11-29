@@ -19,7 +19,10 @@
     let cizgiKayma = 0;    // yol cizgilerinin kaymasi (hiz hissi)
     let solBasili = false;
     let sagBasili = false;
+    let engelX = 50;
+    let engelY = 0;
 
+    
     // Klavye: sol ve sag ok tuslari
     document.addEventListener("keydown", e => {
       if (e.key === "ArrowLeft") solBasili = true;
@@ -55,6 +58,12 @@
       // Bizim araba
       kalem.fillStyle = "red";
       kalem.fillRect(arabaX, 400, 40, 70);
+
+      // Engel (mavi araba)
+      engelY += 4;
+      if (engelY > 500) { engelY = -70; engelX = Math.random() * 260; }
+      kalem.fillStyle = "blue";
+      kalem.fillRect(engelX, engelY, 40, 70);
 
       requestAnimationFrame(ciz); // bir sonraki kareyi ciz
     }
