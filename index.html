@@ -21,6 +21,8 @@
     let sagBasili = false;
     let engelX = 50;
     let engelY = 0;
+    let puan = 0;
+    let oyunBitti = false;
 
     
     // Klavye: sol ve sag ok tuslari
@@ -61,12 +63,25 @@
 
       // Engel (mavi araba)
       engelY += 4;
-      if (engelY > 500) { engelY = -70; engelX = Math.random() * 260; }
+      if (engelY > 500) { engelY = -70; engelX = Math.random() * 260; puan += 1; }
       kalem.fillStyle = "blue";
       kalem.fillRect(engelX, engelY, 40, 70);
+      // Carpisma kontrolu
+      if (engelY + 70 > 400 && engelY < 470 && engelX + 40 > arabaX && engelX < arabaX + 40) {
+        oyunBitti = true;
+      }
+      // Puan yazisi
+      kalem.fillStyle = "white";
+      kalem.font = "20px Arial";
+      kalem.fillText("Puan: " + puan, 10, 30);
 
-      requestAnimationFrame(ciz); // bir sonraki kareyi ciz
-    }
+      if (oyunBitti) {
+      kalem.fillText("OYUN BITTI! F5 ile tekrar", 40, 250);
+      } else 
+      {
+  requestAnimationFrame(ciz);
+      }
+      }
     ciz();
   </script>
 </body>
