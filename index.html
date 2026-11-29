@@ -75,8 +75,13 @@
       kalem.font = "20px Arial";
       kalem.fillText("Puan: " + puan, 10, 30);
 
-      if (oyunBitti) {...} else {...}
-    }
+      if (oyunBitti) {
+      kalem.fillText("OYUN BITTI! F5 ile tekrar", 40, 250);
+      } else 
+      {
+  requestAnimationFrame(ciz);
+      }
+      }
     ciz();
   </script>
 </body>
