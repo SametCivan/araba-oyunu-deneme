@@ -2,87 +2,274 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
   <title>Araba Oyunu</title>
   <style>
-    body { background: #222; margin: 0; display: flex; justify-content: center; }
-    canvas { background: #555; margin-top: 20px; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 50% 0%, #2b3550, #11141c 70%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-family: "Segoe UI", system-ui, sans-serif; color: #e8ecf4;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    h1 { margin: 0 0 10px; font-size: 20px; letter-spacing: 2px; font-weight: 700; color: #ffcf4a; }
+    canvas {
+      height: min(80vh, 640px); aspect-ratio: 360 / 640;
+      border-radius: 16px; box-shadow: 0 12px 40px rgba(0,0,0,.55);
+      display: block; max-width: 95vw;
+    }
+    p { margin: 10px 0 0; font-size: 13px; opacity: .65; text-align: center; }
   </style>
 </head>
 <body>
-  <canvas id="oyun" width="300" height="500"></canvas>
+  <h1>🏁 ARABA OYUNU</h1>
+  <canvas id="oyun" width="360" height="640"></canvas>
+  <p>← → ya da A / D ile şerit değiştir · Telefonda ekranın soluna / sağına dokun</p>
+
   <script>
     const ekran = document.getElementById("oyun");
     const kalem = ekran.getContext("2d");
+    const G = 360, Y = 640;                 // oyun alani boyutu
+    const YOL_SOL = 40, YOL_SAG = 320;      // asfaltin kenarlari
+    const SERIT_SAYISI = 3;
+    const SERIT_GEN = (YOL_SAG - YOL_SOL) / SERIT_SAYISI;
+    const ARABA_G = 44, ARABA_Y = 78;
+    const RENKLER = ["#3b82f6", "#22c55e", "#a855f7", "#f97316", "#eab308", "#14b8a6", "#f1f5f9"];
 
-    let arabaX = 130;      // arabanin yatay konumu
-    let cizgiKayma = 0;    // yol cizgilerinin kaymasi (hiz hissi)
-    let solBasili = false;
-    let sagBasili = false;
-    let engelX = 50;
-    let engelY = 0;
-    let puan = 0;
-    let oyunBitti = false;
+    let durum = "basla";                    // basla | oyun | bitti
+    let rekor = Number(localStorage.getItem("arabaRekor") || 0);
+    let oyuncu, trafik, puan, hiz, yolKayma, sonrakiAraba, parcaciklar, sarsinti;
 
-    
-    // Klavye: sol ve sag ok tuslari
+    function serittenX(serit) { return YOL_SOL + SERIT_GEN * serit + SERIT_GEN / 2; }
+
+    function sifirla() {
+      oyuncu = { serit: 1, x: serittenX(1), egim: 0 };
+      trafik = [];
+      puan = 0;
+      hiz = 260;                            // piksel / saniye
+      yolKayma = 0;
+      sonrakiAraba = 0.6;
+      parcaciklar = [];
+      sarsinti = 0;
+    }
+    sifirla();
+
+    // ---------- Kontroller ----------
+    function sola() { if (durum === "oyun" && oyuncu.serit > 0) oyuncu.serit--; }
+    function saga() { if (durum === "oyun" && oyuncu.serit < SERIT_SAYISI - 1) oyuncu.serit++; }
+    function baslat() { if (durum !== "oyun") { sifirla(); durum = "oyun"; } }
+
     document.addEventListener("keydown", e => {
-      if (e.key === "ArrowLeft") solBasili = true;
-      if (e.key === "ArrowRight") sagBasili = true;
+      if (e.repeat) return;
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") sola();
+      else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") saga();
+      else if (e.key === " " || e.key === "Enter") { e.preventDefault(); baslat(); }
     });
-    document.addEventListener("keyup", e => {
-      if (e.key === "ArrowLeft") solBasili = false;
-      if (e.key === "ArrowRight") sagBasili = false;
+    ekran.addEventListener("pointerdown", e => {
+      if (durum !== "oyun") { baslat(); return; }
+      const r = ekran.getBoundingClientRect();
+      if (e.clientX - r.left < r.width / 2) sola(); else saga();
     });
 
-    // Telefon: ekranin soluna ya da sagina dokun
-    ekran.addEventListener("touchstart", e => {
-      const x = e.touches[0].clientX - ekran.getBoundingClientRect().left;
-      if (x < 150) solBasili = true; else sagBasili = true;
-    });
-    ekran.addEventListener("touchend", () => { solBasili = false; sagBasili = false; });
+    // ---------- Cizim yardimcilari ----------
+    function yuvarlakDikdortgen(x, y, w, h, r) {
+      kalem.beginPath();
+      kalem.roundRect(x, y, w, h, r);
+      kalem.fill();
+    }
 
-    function ciz() {
-      // Hareket
-      if (solBasili && arabaX > 0) arabaX -= 5;
-      if (sagBasili && arabaX < 260) arabaX += 5;
-      cizgiKayma = (cizgiKayma + 6) % 60;
+    function arabaCiz(cx, cy, renk, oyuncuMu, egim = 0) {
+      kalem.save();
+      kalem.translate(cx, cy);
+      kalem.rotate(egim);
+      const x = -ARABA_G / 2, y = -ARABA_Y / 2;
+      // golge
+      kalem.fillStyle = "rgba(0,0,0,.35)";
+      yuvarlakDikdortgen(x + 4, y + 6, ARABA_G, ARABA_Y, 10);
+      // tekerlekler
+      kalem.fillStyle = "#111";
+      for (const [tx, ty] of [[-4, 12], [ARABA_G - 2, 12], [-4, ARABA_Y - 26], [ARABA_G - 2, ARABA_Y - 26]])
+        yuvarlakDikdortgen(x + tx, y + ty, 6, 15, 2);
+      // govde
+      kalem.fillStyle = renk;
+      yuvarlakDikdortgen(x, y, ARABA_G, ARABA_Y, 10);
+      // parlama
+      kalem.fillStyle = "rgba(255,255,255,.18)";
+      yuvarlakDikdortgen(x + 4, y + 4, 8, ARABA_Y - 8, 4);
+      // camlar
+      kalem.fillStyle = "#1e293b";
+      const onCam = oyuncuMu ? 14 : ARABA_Y - 30;
+      const arkaCam = oyuncuMu ? ARABA_Y - 24 : 10;
+      yuvarlakDikdortgen(x + 6, y + onCam, ARABA_G - 12, 16, 4);
+      yuvarlakDikdortgen(x + 7, y + arkaCam, ARABA_G - 14, 12, 3);
+      // farlar / stoplar
+      if (oyuncuMu) {
+        kalem.fillStyle = "#fff7c2";
+        yuvarlakDikdortgen(x + 5, y + 1, 9, 5, 2); yuvarlakDikdortgen(x + ARABA_G - 14, y + 1, 9, 5, 2);
+        // yaris seridi
+        kalem.fillStyle = "rgba(255,255,255,.85)";
+        kalem.fillRect(-3, y + 2, 6, 10); kalem.fillRect(-3, y + 32, 6, ARABA_Y - 58);
+      } else {
+        kalem.fillStyle = "#ff3b3b";
+        yuvarlakDikdortgen(x + 5, y + 1, 9, 5, 2); yuvarlakDikdortgen(x + ARABA_G - 14, y + 1, 9, 5, 2);
+      }
+      kalem.restore();
+    }
 
-      // Ekrani temizle
-      kalem.clearRect(0, 0, 300, 500);
+    function yolCiz() {
+      // cimen
+      kalem.fillStyle = "#2f7a3a";
+      kalem.fillRect(0, 0, G, Y);
+      kalem.fillStyle = "#2a6e34";
+      for (let y = -80; y < Y; y += 80) {
+        kalem.fillRect(0, y + (yolKayma % 80), YOL_SOL, 40);
+        kalem.fillRect(YOL_SAG, y + (yolKayma % 80), G - YOL_SAG, 40);
+      }
+      // asfalt
+      kalem.fillStyle = "#3a3f4a";
+      kalem.fillRect(YOL_SOL, 0, YOL_SAG - YOL_SOL, Y);
+      // kirmizi-beyaz bordur
+      for (let y = -40; y < Y; y += 40) {
+        const yy = y + (yolKayma % 40);
+        kalem.fillStyle = (Math.floor((y - yolKayma) / 40) & 1) ? "#e11d48" : "#f8fafc";
+        kalem.fillRect(YOL_SOL - 8, yy, 8, 20); kalem.fillRect(YOL_SAG, yy, 8, 20);
+        kalem.fillStyle = (Math.floor((y - yolKayma) / 40) & 1) ? "#f8fafc" : "#e11d48";
+        kalem.fillRect(YOL_SOL - 8, yy + 20, 8, 20); kalem.fillRect(YOL_SAG, yy + 20, 8, 20);
+      }
+      // serit cizgileri
+      kalem.fillStyle = "rgba(255,255,255,.75)";
+      for (let s = 1; s < SERIT_SAYISI; s++) {
+        const x = YOL_SOL + SERIT_GEN * s - 3;
+        for (let y = -60; y < Y; y += 60) kalem.fillRect(x, y + (yolKayma % 60), 6, 32);
+      }
+    }
 
-      // Kayan yol cizgileri
-      kalem.fillStyle = "white";
-      for (let y = -60; y < 500; y += 60) {
-        kalem.fillRect(145, y + cizgiKayma, 10, 30);
+    function yaziOrtala(metin, y, boyut, renk = "#fff", kalin = true) {
+      kalem.font = `${kalin ? "800" : "500"} ${boyut}px "Segoe UI", system-ui, sans-serif`;
+      kalem.textAlign = "center";
+      kalem.fillStyle = "rgba(0,0,0,.45)";
+      kalem.fillText(metin, G / 2 + 2, y + 2);
+      kalem.fillStyle = renk;
+      kalem.fillText(metin, G / 2, y);
+    }
+
+    function panelCiz() {
+      kalem.fillStyle = "rgba(10,14,24,.72)";
+      yuvarlakDikdortgen(30, 190, G - 60, 250, 18);
+    }
+
+    function hudCiz() {
+      kalem.fillStyle = "rgba(10,14,24,.6)";
+      yuvarlakDikdortgen(10, 10, 130, 54, 10);
+      yuvarlakDikdortgen(G - 120, 10, 110, 54, 10);
+      kalem.textAlign = "left";
+      kalem.fillStyle = "#94a3b8"; kalem.font = "600 11px 'Segoe UI', sans-serif";
+      kalem.fillText("PUAN", 20, 28); kalem.fillText("HIZ", G - 110, 28);
+      kalem.fillStyle = "#fff"; kalem.font = "800 22px 'Segoe UI', sans-serif";
+      kalem.fillText(Math.floor(puan), 20, 54);
+      kalem.fillText(Math.round(hiz / 2.6) + " km/s", G - 110, 54);
+    }
+
+    // ---------- Oyun dongusu ----------
+    let onceki = performance.now();
+    function dongu(simdi) {
+      const dt = Math.min((simdi - onceki) / 1000, 0.05);
+      onceki = simdi;
+
+      if (durum === "oyun") {
+        hiz += 9 * dt;                                   // zamanla hizlan
+        puan += hiz * dt / 40;
+        yolKayma += hiz * dt;
+
+        // oyuncu seride yumusak kayar, kayarken hafif egilir
+        const hedef = serittenX(oyuncu.serit);
+        const fark = hedef - oyuncu.x;
+        oyuncu.x += fark * Math.min(1, dt * 12);
+        oyuncu.egim = Math.max(-0.25, Math.min(0.25, fark * 0.006));
+
+        // yeni trafik
+        sonrakiAraba -= dt;
+        if (sonrakiAraba <= 0) {
+          const serit = Math.floor(Math.random() * SERIT_SAYISI);
+          if (!trafik.some(a => a.serit === serit && a.y < ARABA_Y * 1.5)) {
+            trafik.push({
+              serit, y: -ARABA_Y,
+              renk: RENKLER[Math.floor(Math.random() * RENKLER.length)],
+              hizCarpani: 0.45 + Math.random() * 0.25
+            });
+          }
+          sonrakiAraba = Math.max(0.35, 1.1 - hiz / 900) * (0.6 + Math.random() * 0.6);
+        }
+
+        for (const a of trafik) a.y += hiz * a.hizCarpani * dt;
+        trafik = trafik.filter(a => a.y < Y + ARABA_Y);
+
+        // carpisma (biraz affedici kutu)
+        const oy = Y - 110;
+        for (const a of trafik) {
+          if (Math.abs(serittenX(a.serit) - oyuncu.x) < ARABA_G - 8 && Math.abs(a.y - oy) < ARABA_Y - 10) {
+            durum = "bitti";
+            sarsinti = 14;
+            for (let i = 0; i < 40; i++) {
+              const aci = Math.random() * Math.PI * 2, h = 60 + Math.random() * 260;
+              parcaciklar.push({ x: oyuncu.x, y: oy, vx: Math.cos(aci) * h, vy: Math.sin(aci) * h,
+                omur: 0.6 + Math.random() * 0.6, renk: Math.random() < .5 ? "#ffb020" : "#ff4d2e" });
+            }
+            if (Math.floor(puan) > rekor) { rekor = Math.floor(puan); localStorage.setItem("arabaRekor", rekor); }
+            break;
+          }
+        }
       }
 
-      // Bizim araba
-      kalem.fillStyle = "red";
-      kalem.fillRect(arabaX, 400, 40, 70);
+      for (const p of parcaciklar) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96; p.omur -= dt; }
+      parcaciklar = parcaciklar.filter(p => p.omur > 0);
+      sarsinti = Math.max(0, sarsinti - 40 * dt);
 
-      // Engel (mavi araba)
-      engelY += 4;
-      if (engelY > 500) { engelY = -70; engelX = Math.random() * 260; puan += 1; }
-      kalem.fillStyle = "blue";
-      kalem.fillRect(engelX, engelY, 40, 70);
-      // Carpisma kontrolu
-      if (engelY + 70 > 400 && engelY < 470 && engelX + 40 > arabaX && engelX < arabaX + 40) {
-        oyunBitti = true;
+      // ---- cizim ----
+      kalem.save();
+      if (sarsinti > 0) kalem.translate((Math.random() - .5) * sarsinti, (Math.random() - .5) * sarsinti);
+      yolCiz();
+      for (const a of trafik) arabaCiz(serittenX(a.serit), a.y, a.renk, false);
+      arabaCiz(oyuncu.x, Y - 110, "#ef4444", true, oyuncu.egim);
+      for (const p of parcaciklar) {
+        kalem.globalAlpha = Math.max(0, p.omur);
+        kalem.fillStyle = p.renk;
+        kalem.beginPath(); kalem.arc(p.x, p.y, 4, 0, Math.PI * 2); kalem.fill();
       }
-      // Puan yazisi
-      kalem.fillStyle = "white";
-      kalem.font = "20px Arial";
-      kalem.fillText("Puan: " + puan, 10, 30);
+      kalem.globalAlpha = 1;
+      kalem.restore();
 
-      if (oyunBitti) {
-      kalem.fillText("OYUN BITTI! F5 ile tekrar", 40, 250);
-      } else 
-      {
-  requestAnimationFrame(ciz);
+      if (durum === "oyun") hudCiz();
+
+      if (durum === "basla") {
+        panelCiz();
+        yaziOrtala("TRAFİKTEN KAÇ", 245, 30, "#ffcf4a");
+        yaziOrtala("Şerit değiştir, araçlara çarpma.", 285, 15, "#cbd5e1", false);
+        yaziOrtala("Gittikçe hızlanır!", 308, 15, "#cbd5e1", false);
+        if (rekor) yaziOrtala("Rekor: " + rekor, 350, 17, "#fff");
+        const nabiz = 0.6 + 0.4 * Math.sin(simdi / 250);
+        kalem.globalAlpha = nabiz;
+        yaziOrtala("BAŞLA: Boşluk / Dokun", 405, 17, "#4ade80");
+        kalem.globalAlpha = 1;
       }
+
+      if (durum === "bitti") {
+        panelCiz();
+        yaziOrtala("OYUN BİTTİ", 245, 32, "#ff5a5a");
+        yaziOrtala("Puan: " + Math.floor(puan), 295, 24, "#fff");
+        const yeniRekor = Math.floor(puan) >= rekor && rekor > 0;
+        yaziOrtala(yeniRekor ? "🏆 YENİ REKOR!" : "Rekor: " + rekor, 335, 17, yeniRekor ? "#ffcf4a" : "#cbd5e1");
+        const nabiz = 0.6 + 0.4 * Math.sin(simdi / 250);
+        kalem.globalAlpha = nabiz;
+        yaziOrtala("TEKRAR: Boşluk / Dokun", 405, 17, "#4ade80");
+        kalem.globalAlpha = 1;
       }
-    ciz();
+
+      requestAnimationFrame(dongu);
+    }
+    requestAnimationFrame(dongu);
   </script>
 </body>
 </html>
